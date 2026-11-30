@@ -52,11 +52,12 @@ Steam Deck のゲームモードで、画面キーボードから Proton ゲー�
 |---|---|
 | 本体 | Steam Machine |
 | コントローラー | Steam コントローラー |
-| SteamOS | 3.8.28（ビルド 20260922.1、stable） |
-| Steam クライアント | 1788652215（stable） |
-| Proton | Proton Experimental（experimental-11.0-20260924） |
-| gamescope | 3.16.23.6 |
-| IBus | 1.5.32 |
+| SteamOS | 3.9.5（ビルド 20261023.100、stable） |
+| Steam クライアント | 1794536281（stable） |
+| Proton | Proton Experimental（experimental-11.0-20261123b） |
+| gamescope | 3.16.30.1 |
+| IBus | 1.5.34 |
+| Mozc（`--mozc`） | 022575c |
 | ゲーム | Diablo IV（Battle.net から起動） |
 
 ## しくみ
