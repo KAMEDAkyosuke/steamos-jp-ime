@@ -3,10 +3,12 @@
 
 In Game Mode, Steam's on-screen keyboard composes Japanese itself and then
 "types" each finished character by remapping a key to that character's
-keysym. Wine converts such keys to Windows virtual keys and loses the
-character. With the game connected over XIM, the key reaches this engine
+keysym. Wine passes such characters on as plain WM_CHAR messages, which some
+games (e.g. Diablo IV) read through the ANSI code page, so they arrive as
+"?" or garbage. With the game connected over XIM, the key reaches this engine
 first: non-ASCII characters are committed as IME text (which Wine passes on
-as real Unicode), everything else is left for the game to handle normally.
+as an IME result string that the game reads as Unicode), everything else is
+left for the game to handle normally.
 
 Connects to the ibus daemon in $IBUS_ADDRESS, registers itself and becomes
 the global engine.

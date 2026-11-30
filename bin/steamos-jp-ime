@@ -3,12 +3,13 @@
 #
 # Steam's on-screen keyboard can compose Japanese, but Proton games receive
 # "?" or garbage: gamescope types each finished character by remapping a key
-# to it, and Wine turns that key back into a Windows virtual key, losing the
-# character.
+# to it, Wine passes the character on as a plain WM_CHAR, and some games
+# (e.g. Diablo IV) read WM_CHAR through the ANSI code page.
 #
 # This tool runs a private IBus daemon on the game's Xwayland display with a
 # small engine that commits such characters as IME text, and exposes it to
-# the game over XIM. Wine then delivers the text as real Unicode IME input.
+# the game over XIM. Wine then delivers the text as an IME result string,
+# which the game reads as Unicode.
 # ASCII keys are left alone, so English typing behaves as before.
 #
 # With --mozc, Steam's on-screen keyboard converts with Mozc instead of Anthy
