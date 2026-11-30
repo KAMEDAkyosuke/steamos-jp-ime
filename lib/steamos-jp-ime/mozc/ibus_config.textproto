@@ -1,0 +1,15 @@
+# Written by steamos-jp-ime on every start; edits here are overwritten.
+# Steam's on-screen keyboard selects the engine by the name "anthy".
+engines {
+  name : "anthy"
+  longname : "Mozc"
+  layout : "us"
+  rank : 80
+  symbol : "あ"
+  composition_mode : HIRAGANA
+}
+active_on_launch: True
+mozc_renderer {
+  # Candidates are shown by Steam's keyboard through IBus.
+  enabled : False
+}

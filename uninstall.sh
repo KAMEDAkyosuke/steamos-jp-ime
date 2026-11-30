@@ -8,6 +8,7 @@ PREFIX="${HOME}/.local"
 
 if [[ -x "$PREFIX/bin/steamos-jp-ime" ]]; then
     "$PREFIX/bin/steamos-jp-ime" stop >/dev/null 2>&1
+    "$PREFIX/bin/steamos-jp-ime" mozc off >/dev/null 2>&1
 fi
 
 rm -f "$PREFIX/bin/steamos-jp-ime"

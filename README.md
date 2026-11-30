@@ -14,10 +14,18 @@ Steam Deck のゲームモードで、画面キーボードから Proton ゲー�
    curl -fsSL https://raw.githubusercontent.com/KAMEDAkyosuke/steamos-jp-ime/main/install.sh | bash
    ```
 
+   日本語変換エンジン Mozc のビルドも行うため、数分かかります。
+
 3. Steam でゲームを右クリック →**「プロパティ」**を開き、**「起動オプション」**に次を貼り付けます。
 
    ```
    /home/deck/.local/bin/steamos-jp-ime %command%
+   ```
+
+   変換に Mozc を使う場合は、次を貼り付けます。
+
+   ```
+   /home/deck/.local/bin/steamos-jp-ime --mozc %command%
    ```
 
 4. **「Return to Gaming Mode」**でゲームモードに戻ります。
@@ -25,6 +33,8 @@ Steam Deck のゲームモードで、画面キーボードから Proton ゲー�
 ## 使い方
 
 ゲームモードでゲームを起動し、画面キーボードを日本語にして入力・変換・確定します。
+
+`--mozc` を付けたゲームを遊んでいる間は、画面キーボードの変換が Anthy から Mozc に替わります。ゲームを終了すると Anthy に戻ります。
 
 ## アンインストール
 
@@ -111,6 +121,19 @@ Wine は XIM に接続していると、キーを処理する前に XIM へ渡�
 各プロセスは `systemd-run --user` で動かし、ゲームモードを抜けたときにも停止します。
 
 Steam の ibus を共用しないのは、そのエンジンが全体で1つしかなく、Steam 自身が画面キーボードの言語に合わせて切り替えているためです。ゲーム用のエンジンを置くと、Steam に上書きされるか、画面キーボードの日本語変換を壊してしまいます。
+
+### Mozc で変換する（`--mozc`）
+
+画面キーボードの日本語変換は、Steam の ibus-daemon の Anthy エンジンが行っています。Steam はこのエンジンを `anthy` という名前で選びます。
+
+`--mozc` を付けると、ゲームの起動前に次を行います。
+
+1. `IBUS_COMPONENT_PATH` で、Anthy の代わりに Mozc を `anthy` という名前で登録したディレクトリを Steam の ibus-daemon に読ませ、再起動する（Steam は自動で再接続する）
+2. Mozc の変換サーバーは `/usr/lib/mozc` に固定されているため、`bwrap` でこのプロセスにだけ見せる
+
+ゲームが終了したら、ほかに `--mozc` のゲームが動いていなければ元の設定で再起動します。設定は `/run` 以下に置くため、再起動でも元に戻ります。
+
+Mozc はインストール時に podman のコンテナでビルドします。
 
 ## ライセンス
 

@@ -11,16 +11,22 @@
 # the game over XIM. Wine then delivers the text as real Unicode IME input.
 # ASCII keys are left alone, so English typing behaves as before.
 #
+# With --mozc, Steam's on-screen keyboard converts with Mozc instead of Anthy
+# while the game runs. Steam picks its Japanese engine by the name "anthy", so
+# Steam's ibus-daemon is restarted with Mozc registered under that name, and
+# restarted again without it when the last such game exits.
+#
 # Usage:
-#   Steam launch options:  /home/deck/.local/bin/steamos-jp-ime %command%
+#   Steam launch options:  /home/deck/.local/bin/steamos-jp-ime [--mozc] %command%
 #   steamos-jp-ime start [DISPLAY] | stop | status | enable | disable | version
+#   steamos-jp-ime mozc on|off
 #
 # `disable` makes the launch wrapper a no-op (for comparing behaviour without
 # it) until `enable` is run.
 
 set -u
 
-readonly VERSION="0.1.0"
+readonly VERSION="0.2.0"
 readonly NAME="steamos-jp-ime"
 readonly XIM_NAME="steamos-jp-ime"
 readonly ENGINE="steamos-jp-passthrough"
@@ -37,6 +43,13 @@ readonly RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/${NAME}"
 readonly CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/${NAME}"
 readonly DCONF_PROFILE_FILE="${CONFIG_DIR}/dconf-profile"
 readonly LOG_FILE="${RUNTIME_DIR}/${NAME}.log"
+
+readonly MOZC_DIR="${SELF_DIR}/../lib/${NAME}/mozc"
+readonly STEAM_IBUS_UNIT="ibus-gamescope.service"
+readonly COMPONENT_DIR="${RUNTIME_DIR}/ibus-component"
+# Under /run, so a crash cannot leave Mozc in place past a reboot.
+readonly DROPIN_FILE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/systemd/user/${STEAM_IBUS_UNIT}.d/${NAME}-mozc.conf"
+readonly IBUS_REGISTRY_CACHE="${XDG_CACHE_HOME:-$HOME/.cache}/ibus/bus/registry"
 
 log() {
     mkdir -p "$RUNTIME_DIR" 2>/dev/null
@@ -204,8 +217,100 @@ stop() {
     log "stopped${1:+ display :$1}"
 }
 
+mozc_installed() {
+    local f
+    for f in ibus-engine-mozc mozc_server ibus-engine-mozc-wrapper ibus_config.textproto; do
+        [[ -e "$MOZC_DIR/$f" ]] || return 1
+    done
+}
+
+mozc_active() { [[ -e "$DROPIN_FILE" ]]; }
+
+restart_steam_ibus() {
+    systemctl --user daemon-reload
+    # The cache does not notice a changed IBUS_COMPONENT_PATH.
+    rm -f "$IBUS_REGISTRY_CACHE"
+    # Steam reconnects to the new daemon by itself.
+    systemctl --user try-restart "$STEAM_IBUS_UNIT"
+}
+
+# Restart Steam's ibus-daemon with a component directory that has every
+# system component except Anthy, plus Mozc registered as "anthy".
+mozc_on() {
+    local lock rc=0
+    mkdir -p "$RUNTIME_DIR"
+    exec {lock}>"${RUNTIME_DIR}/mozc-switch.lock"
+    flock -w 30 "$lock" || { log "timed out waiting to switch to Mozc"; exec {lock}>&-; return 1; }
+    if ! mozc_active; then
+        if ! mozc_installed; then
+            log "Mozc is not installed (run install.sh again)"
+            rc=1
+        else
+            local f exec_path
+            exec_path="$(readlink -f "$MOZC_DIR/ibus-engine-mozc-wrapper")"
+            rm -rf "$COMPONENT_DIR"
+            mkdir -p "$COMPONENT_DIR" "$(dirname "$DROPIN_FILE")"
+            for f in /usr/share/ibus/component/*.xml; do
+                [[ "$(basename "$f")" == anthy.xml ]] || ln -s "$f" "$COMPONENT_DIR/"
+            done
+            cat >"$COMPONENT_DIR/mozc.xml" <<EOF_XML
+<?xml version="1.0" encoding="utf-8"?>
+<component>
+  <name>com.google.IBus.Mozc</name>
+  <description>Mozc, registered as "anthy" for Steam's on-screen keyboard</description>
+  <exec>${exec_path} --ibus</exec>
+  <version>${VERSION}</version>
+  <author>Google Inc.</author>
+  <license>New BSD</license>
+  <homepage>https://github.com/google/mozc</homepage>
+  <textdomain>ibus-mozc</textdomain>
+  <engines>
+    <engine>
+      <name>anthy</name>
+      <language>ja</language>
+      <license>New BSD</license>
+      <author>Google Inc.</author>
+      <layout>us</layout>
+      <longname>Mozc</longname>
+      <description>Mozc (Japanese Input Method)</description>
+      <rank>80</rank>
+      <symbol>あ</symbol>
+    </engine>
+  </engines>
+</component>
+EOF_XML
+            printf '[Service]\nEnvironment=IBUS_COMPONENT_PATH=%s\n' "$COMPONENT_DIR" >"$DROPIN_FILE"
+            restart_steam_ibus
+            log "Steam's keyboard now converts with Mozc"
+        fi
+    fi
+    exec {lock}>&-
+    return "$rc"
+}
+
+mozc_off() {
+    local lock
+    mkdir -p "$RUNTIME_DIR"
+    exec {lock}>"${RUNTIME_DIR}/mozc-switch.lock"
+    flock -w 30 "$lock" || log "timed out waiting to switch back to Anthy; switching anyway"
+    if mozc_active; then
+        rm -f "$DROPIN_FILE"
+        rmdir "$(dirname "$DROPIN_FILE")" 2>/dev/null
+        restart_steam_ibus
+        rm -rf "$COMPONENT_DIR"
+        log "Steam's keyboard converts with Anthy again"
+    fi
+    exec {lock}>&-
+}
+
 status() {
     printf '%s %s\n' "$NAME" "$VERSION"
+    if mozc_installed; then
+        printf 'mozc: %s (%s)\n' "$(mozc_active && echo on || echo off)" \
+            "$(cat "$MOZC_DIR/VERSION" 2>/dev/null || echo '?')"
+    else
+        echo "mozc: not installed"
+    fi
     systemctl --user list-units --plain --no-legend --all "${NAME}-*" 2>/dev/null || true
     local s
     for s in "$RUNTIME_DIR"/ibus-*.sock; do
@@ -222,8 +327,13 @@ display_arg() {
 }
 
 run_wrapped() {
+    local use_mozc=0
+    if [[ "${1:-}" == "--mozc" ]]; then
+        use_mozc=1
+        shift
+    fi
     if [[ $# -eq 0 ]]; then
-        echo "usage: $NAME %command%   (in Steam launch options)" >&2
+        echo "usage: $NAME [--mozc] %command%   (in Steam launch options)" >&2
         exit 2
     fi
     local n
@@ -235,31 +345,53 @@ run_wrapped() {
         exec "$@"
     fi
 
-    # Every running game holds a shared lock; whoever exits last (and can
-    # therefore take it exclusively) stops the services.
-    local users
+    # Every running game holds a shared lock on each feature it uses; whoever
+    # exits last (and can therefore take it exclusively) turns it off.
+    local users mozc_users xim=1 mozc=0
     mkdir -p "$RUNTIME_DIR"
     exec {users}>"${RUNTIME_DIR}/users-${n}.lock"
-    if ! flock -s -w 30 "$users"; then
-        log "timed out waiting for the users lock; launching the game without it"
-        exec {users}>&-
-        exec "$@"
+    exec {mozc_users}>"${RUNTIME_DIR}/mozc-users.lock"
+
+    if ((use_mozc)); then
+        if ! flock -s -w 30 "$mozc_users"; then
+            log "timed out waiting for the Mozc lock; keeping Steam's keyboard as is"
+        elif mozc_on; then
+            mozc=1
+        else
+            log "Mozc not available; keeping Steam's keyboard as is"
+            flock -u "$mozc_users"
+        fi
     fi
 
-    if ! start "$n"; then
+    if ! flock -s -w 30 "$users"; then
+        log "timed out waiting for the users lock; launching the game without it"
+        xim=0
+    elif ! start "$n"; then
         log "IME not available; launching the game without it"
-        exec {users}>&-
+        flock -u "$users"
+        xim=0
+    fi
+
+    if ((!xim && !mozc)); then
+        exec {users}>&- {mozc_users}>&-
         exec "$@"
     fi
 
     # Steam stops a game by signalling its whole process tree; carry on to
     # the cleanup once the game is gone instead of dying with it.
     trap ':' TERM INT HUP
-    XMODIFIERS="@im=${XIM_NAME}" "$@" {users}>&-
+    if ((xim)); then
+        XMODIFIERS="@im=${XIM_NAME}" "$@" {users}>&- {mozc_users}>&-
+    else
+        "$@" {users}>&- {mozc_users}>&-
+    fi
     local rc=$?
 
-    if flock -x -n "$users"; then
+    if ((xim)) && flock -x -n "$users"; then
         stop "$n" >/dev/null 2>&1
+    fi
+    if ((mozc)) && flock -x -n "$mozc_users"; then
+        mozc_off
     fi
     exit "$rc"
 }
@@ -270,6 +402,12 @@ case "${1:-}" in
     status)  status; if [[ -e "${CONFIG_DIR}/disabled" ]]; then echo "launch wrapper: disabled"; fi ;;
     disable) mkdir -p "$CONFIG_DIR" && touch "${CONFIG_DIR}/disabled" && echo "disabled" ;;
     enable)  rm -f "${CONFIG_DIR}/disabled" && echo "enabled" ;;
+    mozc)
+        case "${2:-}" in
+            on)  mozc_on ;;
+            off) mozc_off ;;
+            *)   echo "usage: $NAME mozc on|off" >&2; exit 2 ;;
+        esac ;;
     version|--version) echo "$NAME $VERSION" ;;
     -h|--help|help)
         sed -n '2,/^$/s/^# \{0,1\}//p' "$0" ;;

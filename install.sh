@@ -11,6 +11,9 @@ PREFIX="${HOME}/.local"
 FILES=(
     "bin/steamos-jp-ime"
     "lib/steamos-jp-ime/passthrough-engine.py"
+    "lib/steamos-jp-ime/build-mozc.sh"
+    "lib/steamos-jp-ime/mozc/ibus-engine-mozc-wrapper"
+    "lib/steamos-jp-ime/mozc/ibus_config.textproto"
 )
 
 missing=()
@@ -42,14 +45,37 @@ for f in "${FILES[@]}"; do
     fi
 done
 for f in "${FILES[@]}"; do
-    install -D -m 755 "$tmp/$f" "$PREFIX/$f"
+    mode=755
+    [[ "$f" == *.textproto ]] && mode=644
+    install -D -m "$mode" "$tmp/$f" "$PREFIX/$f"
 done
 
 TARGET="$PREFIX/bin/steamos-jp-ime"
 echo "Installed: $TARGET ($("$TARGET" version))"
+
+# Mozc (for --mozc) is built here; it is not needed for plain use, so a
+# failure only disables --mozc.
+MOZC_DIR="$PREFIX/lib/steamos-jp-ime/mozc"
+want="$(sed -n 's/^readonly MOZC_COMMIT="\(.*\)"$/\1/p' "$PREFIX/lib/steamos-jp-ime/build-mozc.sh")"
+if [[ -x "$MOZC_DIR/ibus-engine-mozc" && "$(cat "$MOZC_DIR/VERSION" 2>/dev/null)" == "$want" ]]; then
+    echo "Mozc is up to date."
+else
+    echo
+    echo "Building Mozc. This takes several minutes and downloads about 2 GB (removed afterwards)."
+    if "$PREFIX/lib/steamos-jp-ime/build-mozc.sh" "$MOZC_DIR"; then
+        echo "Mozc is ready."
+    else
+        echo "Mozc could not be built; --mozc will not work. Everything else does." >&2
+    fi
+fi
+
 echo
 echo "Add this to the game's Steam launch options (Properties > General):"
 echo
 echo "    $TARGET %command%"
+echo
+echo "To convert with Mozc instead of Anthy while the game runs:"
+echo
+echo "    $TARGET --mozc %command%"
 echo
 echo "If the launch options already contain %command%, put the path right before it."

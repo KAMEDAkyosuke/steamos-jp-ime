@@ -1,0 +1,25 @@
+#!/bin/sh
+# Started by Steam's ibus-daemon while `steamos-jp-ime --mozc` has Mozc
+# registered under the engine name "anthy".
+#
+# - Mozc looks for mozc_server only in /usr/lib/mozc (a compile-time constant),
+#   which is read-only on SteamOS. bwrap shows our copy there to this process
+#   tree only.
+# - Mozc keeps its settings and learning data in its own directory, separate
+#   from a Mozc the user may have installed for Desktop Mode.
+
+D="$(dirname "$(readlink -f "$0")")"
+PROFILE="${XDG_CONFIG_HOME:-$HOME/.config}/steamos-jp-ime/mozc"
+
+# ibus finds the daemon through a file under $XDG_CONFIG_HOME, so resolve it
+# before changing that.
+IBUS_ADDRESS="${IBUS_ADDRESS:-$(/usr/bin/ibus address)}"
+export IBUS_ADDRESS
+
+mkdir -p "$PROFILE/mozc"
+cp "$D/ibus_config.textproto" "$PROFILE/mozc/ibus_config.textproto"
+
+XDG_CONFIG_HOME="$PROFILE" exec bwrap --dev-bind / / \
+    --overlay-src /usr/lib --tmp-overlay /usr/lib \
+    --dir /usr/lib/mozc --ro-bind "$D" /usr/lib/mozc \
+    "$D/ibus-engine-mozc" "$@"
