@@ -11,8 +11,12 @@ PREFIX="${HOME}/.local"
 FILES=(
     "bin/steamos-jp-ime"
     "lib/steamos-jp-ime/passthrough-engine.py"
+    "lib/steamos-jp-ime/controller.py"
+    "lib/steamos-jp-ime/stick-keyboard.py"
+    "lib/steamos-jp-ime/mozc_client.py"
     "lib/steamos-jp-ime/build-mozc.sh"
     "lib/steamos-jp-ime/mozc/ibus-engine-mozc-wrapper"
+    "lib/steamos-jp-ime/mozc/mozc-helper-wrapper"
     "lib/steamos-jp-ime/mozc/ibus_config.textproto"
 )
 
@@ -46,7 +50,7 @@ for f in "${FILES[@]}"; do
 done
 for f in "${FILES[@]}"; do
     mode=755
-    [[ "$f" == *.textproto ]] && mode=644
+    [[ "$f" == *.textproto || "$f" == */controller.py || "$f" == */mozc_client.py ]] && mode=644
     install -D -m "$mode" "$tmp/$f" "$PREFIX/$f"
 done
 
@@ -57,7 +61,8 @@ echo "Installed: $TARGET ($("$TARGET" version))"
 # failure only disables --mozc.
 MOZC_DIR="$PREFIX/lib/steamos-jp-ime/mozc"
 want="$(sed -n 's/^readonly MOZC_COMMIT="\(.*\)"$/\1/p' "$PREFIX/lib/steamos-jp-ime/build-mozc.sh")"
-if [[ -x "$MOZC_DIR/ibus-engine-mozc" && "$(cat "$MOZC_DIR/VERSION" 2>/dev/null)" == "$want" ]]; then
+if [[ -x "$MOZC_DIR/ibus-engine-mozc" && -x "$MOZC_DIR/mozc_emacs_helper" \
+      && "$(cat "$MOZC_DIR/VERSION" 2>/dev/null)" == "$want" ]]; then
     echo "Mozc is up to date."
 else
     echo

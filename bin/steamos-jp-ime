@@ -184,6 +184,7 @@ start_locked() {
             --property=BindsTo="$dunit.service" --property=After="$dunit.service" \
             --property=Restart=on-failure --property=RestartSec=1 \
             --setenv=IBUS_ADDRESS="$addr" \
+            --setenv=STEAMOS_JP_IME_COMMIT_SOCKET="${RUNTIME_DIR}/commit-${n}.sock" \
             ${STEAMOS_JP_IME_DEBUG:+--setenv=STEAMOS_JP_IME_DEBUG=1} \
             /usr/bin/python3 "$(readlink -f "$ENGINE_SCRIPT")" \
             || { log "failed to start $eunit"; return 1; }
@@ -214,7 +215,8 @@ stop() {
     units=$(systemctl --user list-units --plain --no-legend "$pattern" 2>/dev/null | awk '{print $1}')
     # shellcheck disable=SC2086
     [[ -n "$units" ]] && systemctl --user stop $units 2>/dev/null
-    rm -f "$RUNTIME_DIR/ibus-${1:-*}.sock" "$RUNTIME_DIR/ibus-${1:-*}.address"
+    rm -f "$RUNTIME_DIR/ibus-${1:-*}.sock" "$RUNTIME_DIR/ibus-${1:-*}.address" \
+        "$RUNTIME_DIR/commit-${1:-*}.sock"
     log "stopped${1:+ display :$1}"
 }
 

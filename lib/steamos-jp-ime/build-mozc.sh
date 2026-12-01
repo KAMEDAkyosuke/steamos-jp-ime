@@ -1,6 +1,7 @@
 #!/bin/bash
-# Builds Mozc's IBus engine and conversion server in an Arch Linux container
-# (podman) and installs them into the given directory.
+# Builds Mozc's IBus engine, conversion server and command-line helper (used
+# by the stick keyboard) in an Arch Linux container (podman) and installs them
+# into the given directory.
 #
 #   build-mozc.sh DEST_DIR
 #
@@ -42,9 +43,10 @@ if ! podman run --rm \
         pacman -Syu --noconfirm --needed base-devel git python bazelisk ibus glib2 qt6-base
         cd /work/src/src
         bazelisk build --config oss_linux --config release_build \
-            //server:mozc_server //unix/ibus:ibus_mozc
+            //server:mozc_server //unix/ibus:ibus_mozc //unix/emacs:mozc_emacs_helper
         install -m755 bazel-bin/server/mozc_server /work/out/mozc_server
         install -m755 bazel-bin/unix/ibus/ibus_mozc /work/out/ibus-engine-mozc
+        install -m755 bazel-bin/unix/emacs/mozc_emacs_helper /work/out/mozc_emacs_helper
         install -m644 /work/src/LICENSE /work/out/LICENSE
     ' >"$log" 2>&1; then
     tail -n 20 "$log" >&2
@@ -53,7 +55,7 @@ if ! podman run --rm \
 fi
 
 # The container's glibc/libstdc++ may be newer than SteamOS's.
-for f in "$work/out/ibus-engine-mozc" "$work/out/mozc_server"; do
+for f in "$work/out/ibus-engine-mozc" "$work/out/mozc_server" "$work/out/mozc_emacs_helper"; do
     if ! out=$(/usr/lib/ld-linux-x86-64.so.2 --list "$f" 2>&1) \
         || grep -qE 'not found|version .* not found' <<<"$out"; then
         echo "$f does not run on this system:" >&2
@@ -63,6 +65,7 @@ for f in "$work/out/ibus-engine-mozc" "$work/out/mozc_server"; do
 done
 
 mkdir -p "$dest"
-install -m755 "$work/out/mozc_server" "$work/out/ibus-engine-mozc" "$dest/"
+install -m755 "$work/out/mozc_server" "$work/out/ibus-engine-mozc" \
+    "$work/out/mozc_emacs_helper" "$dest/"
 install -m644 "$work/out/LICENSE" "$dest/LICENSE"
 echo "$MOZC_COMMIT" >"$dest/VERSION"
