@@ -172,7 +172,7 @@ def flick_direction(start, end):
 # Only the middle LEFT_PAD_SPAN of the left trackpad is spread over the keypad
 # (the outer edges count as the outermost keys), so small thumb movements
 # are enough to move between keys.
-LEFT_PAD_SPAN = 0.8
+LEFT_PAD_SPAN = 0.5
 
 
 def left_pad_position(x, y):
